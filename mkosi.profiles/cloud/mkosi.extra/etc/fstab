@@ -1,0 +1,2 @@
+# CachyOS Server Edition - Mount ESP at /boot on both UEFI and Legacy BIOS
+LABEL=ESP  /boot  vfat  defaults,umask=0077  0 2
