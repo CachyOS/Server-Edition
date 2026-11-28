@@ -9,8 +9,29 @@ on:
         required: false
 
 jobs:
+  setup:
+    runs-on: ubuntu-latest
+    outputs:
+      tiers: ${{ steps.parse.outputs.tiers }}
+    steps:
+      - name: Parse requested architecture tiers
+        id: parse
+        env:
+          RAW_TIERS: ${{ inputs.arch_tiers || 'x86_64,x86_64_v3,x86_64_v4,znver4' }}
+        run: |
+          python3 -c '
+          import json, os, sys
+          allowed = {"x86_64", "x86_64_v3", "x86_64_v4", "znver4"}
+          tiers = [t.strip() for t in os.environ["RAW_TIERS"].split(",") if t.strip()]
+          invalid = [t for t in tiers if t not in allowed]
+          if invalid or not tiers:
+              sys.exit(f"Invalid arch_tiers: {invalid or tiers}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"tiers={json.dumps(tiers)}\n")
+          '
+
   build:
-    if: ${{ inputs.arch_tiers == '' || contains(format(',{0},', inputs.arch_tiers), format(',{0},', matrix.tier)) }}
+    needs: setup
     runs-on: ubuntu-latest
     container:
       image: archlinux:latest
@@ -18,21 +39,27 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tier: [x86_64, x86_64_v3, x86_64_v4, znver4]
+        tier: ${{ fromJSON(needs.setup.outputs.tiers) }}
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install build dependencies
+      - name: Bootstrap CachyOS keyring and build dependencies
         run: |
           pacman-key --init
           pacman-key --populate archlinux
-          pacman -Syu --noconfirm mkosi qemu-img zstd arch-install-scripts systemd-ukify
+          pacman-key --recv-keys F3B607488DB35A47 --keyserver keyserver.ubuntu.com
+          pacman-key --lsign-key F3B607488DB35A47
+          pacman -Sy --noconfirm curl
+          keyring_pkg="$(curl -fsSL https://us.cachyos.org/repo/x86_64/cachyos/ | grep -oE 'cachyos-keyring-[0-9][^"]+\.pkg\.tar\.zst' | grep -v '\.sig' | sort -V | tail -n 1)"
+          pacman -U --noconfirm "https://us.cachyos.org/repo/x86_64/cachyos/${keyring_pkg}"
+          pacman-key --populate cachyos
+          pacman -Syu --noconfirm mkosi qemu-img zstd dosfstools mtools e2fsprogs cpio systemd-ukify
 
       - name: Build cloud image and rootfs (${{ matrix.tier }})
         run: |
-          chmod +x build.sh mkosi.postinst
+          chmod +x build.sh mkosi.postinst.chroot
           ./build.sh all "${{ matrix.tier }}"
 
       - name: Upload artifacts
@@ -40,8 +67,8 @@ jobs:
         with:
           name: cachyos-server-${{ matrix.tier }}
           path: |
-            mkosi.output/*.qcow2
-            mkosi.output/*.raw.zst
-            mkosi.output/*-rootfs.tar.zst
-            mkosi.output/SHA256SUMS
+            dist/*.qcow2
+            dist/*.raw.zst
+            dist/*-rootfs.tar.zst
+            dist/SHA256SUMS
           retention-days: 14

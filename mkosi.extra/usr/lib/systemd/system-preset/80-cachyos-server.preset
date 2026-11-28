@@ -1,0 +1,16 @@
+# CachyOS Server Edition - systemd service preset
+# Ensures services survive mkosi's systemctl preset-all (Arch ships 99-default.preset with disable *).
+
+enable systemd-networkd.service
+enable systemd-resolved.service
+enable systemd-timesyncd.service
+enable systemd-boot-update.service
+enable sshd.service
+enable fstrim.timer
+enable cachyos-pacman-init.service
+enable qemu-guest-agent.service
+enable cloud-init-main.service
+enable cloud-init-local.service
+enable cloud-init-network.service
+enable cloud-config.service
+enable cloud-final.service

@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# CachyOS Server Edition - mkosi chroot post-install script (.chroot runs inside image root)
+
+# 1. Link /etc/resolv.conf to systemd-resolved stub
+ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
+
+# 2. Generate en_US.UTF-8 locale
+if [ -f /etc/locale.gen ]; then
+    sed -i 's/^#en_US.UTF-8 UTF-8/en_US.UTF-8 UTF-8/' /etc/locale.gen
+    locale-gen
+fi
+
+# 3. Allow wheel group sudo access (cloud-init manages NOPASSWD for the default
+#    cloud user separately)
+mkdir -p /etc/sudoers.d
+chmod 750 /etc/sudoers.d
+cat > /etc/sudoers.d/10-wheel <<'EOF'
+%wheel ALL=(ALL:ALL) ALL
+EOF
+chmod 440 /etc/sudoers.d/10-wheel
+
+# 4. Golden image hygiene — mkosi resets /etc/machine-id itself, so do not
+#    truncate it here (an empty /etc/machine-id breaks ConditionFirstBoot=yes).
+rm -f /etc/ssh/ssh_host_*
+rm -f /var/lib/systemd/random-seed
+rm -rf /etc/pacman.d/gnupg
+rm -rf /var/cache/pacman/pkg/*
+rm -rf /var/log/cloud-init*.log /var/lib/cloud/*
+
+if command -v cloud-init >/dev/null 2>&1; then
+    cloud-init clean --logs || true
+fi

@@ -2,6 +2,7 @@ mkosi.output/
 mkosi.cache/
 mkosi.builddir/
 mkosi.packages/*.pkg.tar.*
+dist/
 *.raw
 *.qcow2
 *.img

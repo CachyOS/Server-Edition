@@ -3,37 +3,47 @@ set -euo pipefail
 
 # CachyOS Server Edition image & rootfs builder
 # Usage:
-#   ./build.sh [cloud|rootfs|all] [x86_64|x86_64_v3|x86_64_v4|znver4] [--local-server-settings [PATH]]
+#   ./build.sh [cloud|rootfs|all] [x86_64|x86_64_v3|x86_64_v4|znver4] [--local-pkg-dir PATH]
 #
 # Examples:
 #   ./build.sh cloud x86_64_v3
 #   ./build.sh rootfs x86_64_v3
-#   ./build.sh all x86_64_v3 --local-server-settings ../cachyos-server-settings
+#   ./build.sh all znver4
 
+CALLER_PWD="$PWD"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cd "$SCRIPT_DIR"
 
-TARGET="${1:-all}"
-ARCH_TIER="${2:-x86_64_v3}"
-LOCAL_SETTINGS_DIR=""
+POSITIONAL=()
+LOCAL_PKG_DIR=""
 
-shift $(( $# >= 2 ? 2 : $# )) || true
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --local-server-settings)
-            LOCAL_SETTINGS_DIR="${2:-../cachyos-server-settings}"
-            shift $(( $# >= 2 ? 2 : 1 ))
+        --local-pkg-dir)
+            [[ $# -ge 2 ]] || { echo "Error: --local-pkg-dir requires a path" >&2; exit 1; }
+            if [[ "$2" = /* ]]; then
+                LOCAL_PKG_DIR="$2"
+            else
+                LOCAL_PKG_DIR="$CALLER_PWD/$2"
+            fi
+            shift 2
             ;;
         -h|--help)
             sed -n '3,12p' "$0"
             exit 0
             ;;
-        *)
-            echo "Unknown argument: $1" >&2
+        -*)
+            echo "Unknown option: $1" >&2
             exit 1
+            ;;
+        *)
+            POSITIONAL+=("$1")
+            shift
             ;;
     esac
 done
+
+TARGET="${POSITIONAL[0]:-all}"
+ARCH_TIER="${POSITIONAL[1]:-x86_64_v3}"
 
 case "$TARGET" in
     cloud|rootfs|all) ;;
@@ -47,47 +57,59 @@ esac
 
 command -v mkosi >/dev/null || { echo "Error: mkosi is required (pacman -S mkosi)" >&2; exit 1; }
 
+cd "$SCRIPT_DIR"
+
 MKOSI_EXTRA_ARGS=()
-if [[ -n "$LOCAL_SETTINGS_DIR" ]]; then
-    echo "==> Building local cachyos-server-settings package from $LOCAL_SETTINGS_DIR"
-    mkdir -p "$SCRIPT_DIR/mkosi.packages"
-    (
-        cd "$LOCAL_SETTINGS_DIR"
-        PKGDEST="$SCRIPT_DIR/mkosi.packages" makepkg -f --noconfirm
-    )
-    MKOSI_EXTRA_ARGS+=(--package-directory="$SCRIPT_DIR/mkosi.packages")
+if [[ -n "$LOCAL_PKG_DIR" ]]; then
+    [[ -d "$LOCAL_PKG_DIR" ]] || { echo "Error: directory not found: $LOCAL_PKG_DIR" >&2; exit 1; }
+    MKOSI_EXTRA_ARGS+=(--package-directory="$LOCAL_PKG_DIR")
 fi
 
 IMAGE_ID="cachyos-server-${ARCH_TIER//_/-}"
-OUT_DIR="$SCRIPT_DIR/mkosi.output"
-mkdir -p "$OUT_DIR"
+DIST_DIR="$SCRIPT_DIR/dist"
+mkdir -p "$DIST_DIR"
 
 build_cloud() {
+    local work_out="$SCRIPT_DIR/mkosi.output/${ARCH_TIER}-cloud"
+    mkdir -p "$work_out"
+
     echo "==> Building cloud VM image ($ARCH_TIER)..."
-    mkosi --force --profile="cloud,${ARCH_TIER}" "${MKOSI_EXTRA_ARGS[@]}" build
+    mkosi --force \
+        --profile="cloud,${ARCH_TIER}" \
+        --output-directory="$work_out" \
+        "${MKOSI_EXTRA_ARGS[@]}" \
+        build
 
-    local raw_img="$OUT_DIR/${IMAGE_ID}.raw"
-    local qcow2_img="$OUT_DIR/${IMAGE_ID}.qcow2"
-    local raw_zst="$OUT_DIR/${IMAGE_ID}.raw.zst"
+    local raw_img="$work_out/${IMAGE_ID}.raw"
+    local qcow2_img="$DIST_DIR/${IMAGE_ID}.qcow2"
+    local raw_zst="$DIST_DIR/${IMAGE_ID}.raw.zst"
 
-    if [[ -f "$raw_img" ]]; then
-        if command -v qemu-img >/dev/null; then
-            echo "==> Converting $raw_img -> $qcow2_img (zstd-compressed qcow2)..."
-            qemu-img convert -f raw -O qcow2 -c -o compression_type=zstd "$raw_img" "$qcow2_img"
-        fi
-        if command -v zstd >/dev/null; then
-            echo "==> Compressing $raw_img -> $raw_zst..."
-            zstd -f -T0 -19 "$raw_img" -o "$raw_zst"
-        fi
+    [[ -f "$raw_img" ]] || { echo "Error: expected raw image not found: $raw_img" >&2; exit 1; }
+
+    if command -v qemu-img >/dev/null; then
+        echo "==> Converting $raw_img -> $qcow2_img (zstd-compressed qcow2)..."
+        qemu-img convert -f raw -O qcow2 -c -o compression_type=zstd "$raw_img" "$qcow2_img"
+    fi
+    if command -v zstd >/dev/null; then
+        echo "==> Compressing $raw_img -> $raw_zst..."
+        zstd -f -T0 -19 "$raw_img" -o "$raw_zst"
     fi
 }
 
 build_rootfs() {
-    echo "==> Building rootfs tarball ($ARCH_TIER)..."
-    mkosi --force --profile="rootfs,${ARCH_TIER}" "${MKOSI_EXTRA_ARGS[@]}" build
-    if [[ -f "$OUT_DIR/${IMAGE_ID}.tar.zst" ]]; then
-        mv -f "$OUT_DIR/${IMAGE_ID}.tar.zst" "$OUT_DIR/${IMAGE_ID}-rootfs.tar.zst"
-    fi
+    local work_out="$SCRIPT_DIR/mkosi.output/${ARCH_TIER}-rootfs"
+    mkdir -p "$work_out"
+
+    echo "==> Building container rootfs tarball ($ARCH_TIER)..."
+    mkosi --force \
+        --profile="rootfs,${ARCH_TIER}" \
+        --output-directory="$work_out" \
+        "${MKOSI_EXTRA_ARGS[@]}" \
+        build
+
+    local tar_img="$work_out/${IMAGE_ID}.tar.zst"
+    [[ -f "$tar_img" ]] || { echo "Error: expected rootfs tarball not found: $tar_img" >&2; exit 1; }
+    cp -f "$tar_img" "$DIST_DIR/${IMAGE_ID}-rootfs.tar.zst"
 }
 
 case "$TARGET" in
@@ -101,10 +123,15 @@ esac
 
 echo "==> Generating SHA256SUMS..."
 (
-    cd "$OUT_DIR"
-    rm -f SHA256SUMS
-    sha256sum *.qcow2 *.raw.zst *.tar.zst 2>/dev/null > SHA256SUMS || true
+    cd "$DIST_DIR"
+    shopt -s nullglob
+    files=( *.qcow2 *.raw.zst *.tar.zst )
+    if [[ ${#files[@]} -eq 0 ]]; then
+        echo "Error: no build artifacts found in $DIST_DIR" >&2
+        exit 1
+    fi
+    sha256sum "${files[@]}" > SHA256SUMS
 )
 
-echo "==> Done! Artifacts in $OUT_DIR:"
-ls -lh "$OUT_DIR"
+echo "==> Done! Artifacts in $DIST_DIR:"
+ls -lh "$DIST_DIR"
