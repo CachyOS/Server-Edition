@@ -8,6 +8,10 @@ on:
         default: "x86_64,x86_64_v3,x86_64_v4,znver4"
         required: false
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   setup:
     runs-on: ubuntu-latest
@@ -32,7 +36,7 @@ jobs:
 
   build:
     needs: setup
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.repository == 'CachyOS/Server-Edition' && github.event_name != 'pull_request' && vars.CI_RUNNER || 'ubuntu-latest' }}
     container:
       image: archlinux:latest
       options: --privileged
