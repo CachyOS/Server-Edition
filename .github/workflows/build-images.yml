@@ -60,12 +60,18 @@ jobs:
           pacman -U --noconfirm "https://us.cachyos.org/repo/x86_64/cachyos/${keyring_pkg}"
           pacman-key --populate cachyos
           sed -i '/^\[core\]/i [cachyos]\nServer = https://us.cachyos.org/repo/$arch/$repo\nServer = https://mirror.init7.net/cachyos/repo/$arch/$repo\n' /etc/pacman.conf
-          pacman -Syu --noconfirm cachyos/pacman mkosi grub qemu-img zstd dosfstools mtools e2fsprogs cpio systemd-ukify
+          pacman -Syu --noconfirm cachyos/pacman mkosi grub qemu-img qemu-system-x86 edk2-ovmf cdrtools openssh python zstd dosfstools mtools e2fsprogs cpio systemd-ukify
 
       - name: Build cloud image and rootfs (${{ matrix.tier }})
         run: |
-          chmod +x build.sh mkosi.postinst.chroot
+          chmod +x build.sh mkosi.postinst.chroot tests/smoke-test.sh
           ./build.sh all "${{ matrix.tier }}"
+
+      - name: Smoke test cloud image (UEFI + BIOS)
+        run: |
+          IMAGE_ID="cachyos-server-${{ matrix.tier }}"
+          IMAGE_ID="${IMAGE_ID//_/-}"
+          ./tests/smoke-test.sh "dist/${IMAGE_ID}.qcow2" "${{ matrix.tier }}"
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
