@@ -59,9 +59,19 @@ command -v mkosi >/dev/null || { echo "Error: mkosi is required (pacman -S mkosi
 
 cd "$SCRIPT_DIR"
 
+GNUPG_STAGE=""
+cleanup() {
+    [[ -n "$GNUPG_STAGE" && -d "$GNUPG_STAGE" ]] && rm -rf "$GNUPG_STAGE"
+}
+trap cleanup EXIT
+
 MKOSI_EXTRA_ARGS=()
 if [[ -f /etc/pacman.d/gnupg/pubring.gpg ]]; then
-    MKOSI_EXTRA_ARGS+=(--sandbox-tree=/etc/pacman.d/gnupg:/etc/pacman.d/gnupg)
+    # Copy keyring without gpg-agent/dirmngr UNIX sockets (S.*), which mkosi's cp rejects
+    GNUPG_STAGE="$(mktemp -d)"
+    find /etc/pacman.d/gnupg -maxdepth 1 ! -type s ! -path /etc/pacman.d/gnupg \
+        -exec cp -a {} "$GNUPG_STAGE/" \;
+    MKOSI_EXTRA_ARGS+=(--sandbox-tree="$GNUPG_STAGE:/etc/pacman.d/gnupg")
 fi
 if [[ -n "$LOCAL_PKG_DIR" ]]; then
     [[ -d "$LOCAL_PKG_DIR" ]] || { echo "Error: directory not found: $LOCAL_PKG_DIR" >&2; exit 1; }
