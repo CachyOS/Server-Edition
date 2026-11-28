@@ -55,7 +55,8 @@ jobs:
           keyring_pkg="$(curl -fsSL https://us.cachyos.org/repo/x86_64/cachyos/ | grep -oE 'cachyos-keyring-[0-9][^"]+\.pkg\.tar\.zst' | grep -v '\.sig' | sort -V | tail -n 1)"
           pacman -U --noconfirm "https://us.cachyos.org/repo/x86_64/cachyos/${keyring_pkg}"
           pacman-key --populate cachyos
-          pacman -Syu --noconfirm mkosi qemu-img zstd dosfstools mtools e2fsprogs cpio systemd-ukify
+          sed -i '/^\[core\]/i [cachyos]\nServer = https://us.cachyos.org/repo/$arch/$repo\nServer = https://mirror.init7.net/cachyos/repo/$arch/$repo\n' /etc/pacman.conf
+          pacman -Syu --noconfirm cachyos/pacman mkosi qemu-img zstd dosfstools mtools e2fsprogs cpio systemd-ukify
 
       - name: Build cloud image and rootfs (${{ matrix.tier }})
         run: |

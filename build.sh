@@ -60,6 +60,9 @@ command -v mkosi >/dev/null || { echo "Error: mkosi is required (pacman -S mkosi
 cd "$SCRIPT_DIR"
 
 MKOSI_EXTRA_ARGS=()
+if [[ -f /etc/pacman.d/gnupg/pubring.gpg ]]; then
+    MKOSI_EXTRA_ARGS+=(--sandbox-tree=/etc/pacman.d/gnupg:/etc/pacman.d/gnupg)
+fi
 if [[ -n "$LOCAL_PKG_DIR" ]]; then
     [[ -d "$LOCAL_PKG_DIR" ]] || { echo "Error: directory not found: $LOCAL_PKG_DIR" >&2; exit 1; }
     MKOSI_EXTRA_ARGS+=(--package-directory="$LOCAL_PKG_DIR")
