@@ -1,0 +1,14 @@
+[Unit]
+Description=Initialize local pacman keyring on first boot
+ConditionFirstBoot=yes
+After=local-fs.target
+Before=cloud-final.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/pacman-key --init
+ExecStart=/usr/bin/pacman-key --populate archlinux cachyos
+
+[Install]
+WantedBy=multi-user.target

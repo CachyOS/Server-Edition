@@ -1,0 +1,47 @@
+name: Build CachyOS Server Images
+
+on:
+  workflow_dispatch:
+    inputs:
+      arch_tiers:
+        description: "Comma-separated tiers (x86_64,x86_64_v3,x86_64_v4,znver4)"
+        default: "x86_64,x86_64_v3,x86_64_v4,znver4"
+        required: false
+
+jobs:
+  build:
+    if: ${{ inputs.arch_tiers == '' || contains(format(',{0},', inputs.arch_tiers), format(',{0},', matrix.tier)) }}
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+      options: --privileged
+    strategy:
+      fail-fast: false
+      matrix:
+        tier: [x86_64, x86_64_v3, x86_64_v4, znver4]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          pacman-key --init
+          pacman-key --populate archlinux
+          pacman -Syu --noconfirm mkosi qemu-img zstd arch-install-scripts systemd-ukify
+
+      - name: Build cloud image and rootfs (${{ matrix.tier }})
+        run: |
+          chmod +x build.sh mkosi.postinst
+          ./build.sh all "${{ matrix.tier }}"
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: cachyos-server-${{ matrix.tier }}
+          path: |
+            mkosi.output/*.qcow2
+            mkosi.output/*.raw.zst
+            mkosi.output/*-rootfs.tar.zst
+            mkosi.output/SHA256SUMS
+          retention-days: 14

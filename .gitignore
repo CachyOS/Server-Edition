@@ -1,0 +1,9 @@
+mkosi.output/
+mkosi.cache/
+mkosi.builddir/
+mkosi.packages/*.pkg.tar.*
+*.raw
+*.qcow2
+*.img
+*.zst
+SHA256SUMS

@@ -1,0 +1,13 @@
+# Fallback DHCP networking for bare-metal, LXC/Incus, and non-cloud-init boots.
+# When cloud-init renders network config (10-cloud-init-*.network), it sorts
+# before this file and takes precedence.
+[Match]
+Name=en* eth*
+
+[Network]
+DHCP=yes
+IPv6AcceptRA=yes
+
+[DHCPv4]
+UseDNS=yes
+UseDomains=yes

@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# CachyOS Server Edition - mkosi post-install script
+# Runs inside the image chroot ($BUILDROOT is /).
+
+# 1. Enable core server services
+systemctl enable \
+    systemd-networkd.service \
+    systemd-resolved.service \
+    systemd-timesyncd.service \
+    sshd.service \
+    fstrim.timer \
+    cachyos-pacman-init.service
+
+# 2. Enable cloud/VM services when present (cloud profile)
+for unit in \
+    qemu-guest-agent.service \
+    cloud-init-local.service \
+    cloud-init-main.service \
+    cloud-init.service \
+    cloud-config.service \
+    cloud-final.service; do
+    if systemctl list-unit-files "$unit" >/dev/null 2>&1; then
+        systemctl enable "$unit" || true
+    fi
+done
+
+# 3. Link /etc/resolv.conf to systemd-resolved stub
+ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
+
+# 4. Generate C.UTF-8 / en_US.UTF-8 locale
+if [ -f /etc/locale.gen ]; then
+    sed -i 's/^#en_US.UTF-8 UTF-8/en_US.UTF-8 UTF-8/' /etc/locale.gen
+    locale-gen
+fi
+
+# 5. Allow wheel group sudo access (password-authenticated; cloud-init manages
+#    NOPASSWD for the default cloud user separately)
+mkdir -p /etc/sudoers.d
+chmod 750 /etc/sudoers.d
+cat > /etc/sudoers.d/10-wheel <<'EOF'
+%wheel ALL=(ALL:ALL) ALL
+EOF
+chmod 440 /etc/sudoers.d/10-wheel
+
+# 6. Golden image hygiene — ensure every deployed instance gets unique identity
+: > /etc/machine-id
+rm -f /etc/ssh/ssh_host_*
+rm -f /var/lib/systemd/random-seed
+rm -rf /etc/pacman.d/gnupg
+rm -rf /var/cache/pacman/pkg/*
+rm -rf /var/log/cloud-init*.log /var/lib/cloud/*
+
+if command -v cloud-init >/dev/null 2>&1; then
+    cloud-init clean --logs || true
+fi
