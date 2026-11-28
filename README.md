@@ -6,7 +6,7 @@ Declarative `mkosi`-based build pipeline for CachyOS Server Edition cloud VM ima
 
 | Artifact | Format | Target Use Cases |
 |---|---|---|
-| `cachyos-server-<tier>.qcow2` | Compressed QCOW2 (UEFI GPT + `cloud-init`) | Proxmox VE, KVM/libvirt, OpenStack, Vultr, DigitalOcean |
+| `cachyos-server-<tier>.qcow2` | Compressed QCOW2 (Hybrid BIOS + UEFI GPT + `cloud-init`) | Proxmox VE, KVM/libvirt, OpenStack, Vultr, DigitalOcean |
 | `cachyos-server-<tier>.raw.zst` | Compressed raw GPT disk | Hetzner Cloud (via Packer/hcloud-upload-image), AWS AMI, GCP |
 | `cachyos-server-<tier>-rootfs.tar.zst` | Clean container rootfs tarball (no kernel) | Proxmox LXC, Incus/LXC, chroot/container bases |
 
@@ -17,7 +17,7 @@ Declarative `mkosi`-based build pipeline for CachyOS Server Edition cloud VM ima
 * **`znver4`** — AMD Zen 4 optimized (`cachyos-znver4` repos) for EPYC Genoa/Bergamo/Siena and Ryzen 7000/9000 servers.
 
 ## Cloud Image Defaults
-* **Kernel & Boot:** `linux-cachyos-server`, `systemd-boot` with UKI preset (`/boot/EFI/Linux/cachyos-linux-cachyos-server.efi`) and `ExcludeFiles=/boot` on root so the ESP automounts at `/boot` and `pacman -Syu` kernel upgrades stay in sync.
+* **Kernel & Boot:** `linux-cachyos-server` with **hybrid BIOS + UEFI GRUB** (`bios-boot` + ESP partitions), booting out-of-the-box on both legacy BIOS (Hetzner, DigitalOcean, SeaBIOS) and UEFI (OVMF, AWS Nitro, modern bare metal) hosts.
 * **Settings:** `cachyos-settings` (will switch to `cachyos-server-settings` once published in the CachyOS repositories).
 * **Networking:** `systemd-networkd` + `systemd-resolved` (managed by `cloud-init`, with non-blocking DHCP fallback in `20-ethernet.network`).
 * **Access:** Default user `cachyos` (`wheel` + passwordless `sudo`), locked root (`RootPassword=hashed:!`), and SSH password auth disabled (`cloud-init` injects SSH keys from hoster metadata).
@@ -27,10 +27,10 @@ Declarative `mkosi`-based build pipeline for CachyOS Server Edition cloud VM ima
 
 ## Building Locally
 
-Requires `mkosi`, `qemu-img`, `zstd`, `dosfstools`, `mtools`, `e2fsprogs`, `cpio`, and `systemd-ukify` on Arch/CachyOS:
+Requires `mkosi`, `grub`, `qemu-img`, `zstd`, `dosfstools`, `mtools`, `e2fsprogs`, `cpio`, and `systemd-ukify` on Arch/CachyOS:
 
 ```bash
-sudo pacman -S mkosi qemu-img zstd dosfstools mtools e2fsprogs cpio systemd-ukify
+sudo pacman -S mkosi grub qemu-img zstd dosfstools mtools e2fsprogs cpio systemd-ukify
 ```
 
 Build cloud image + container rootfs for `x86_64_v3` (artifacts are written to `dist/`):

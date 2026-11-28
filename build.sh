@@ -100,8 +100,8 @@ build_cloud() {
     [[ -f "$raw_img" ]] || { echo "Error: expected raw image not found: $raw_img" >&2; exit 1; }
 
     if command -v qemu-img >/dev/null; then
-        echo "==> Converting $raw_img -> $qcow2_img (zstd-compressed qcow2)..."
-        qemu-img convert -f raw -O qcow2 -c -o compression_type=zstd "$raw_img" "$qcow2_img"
+        echo "==> Converting $raw_img -> $qcow2_img (zlib-compressed qcow2)..."
+        qemu-img convert -f raw -O qcow2 -c "$raw_img" "$qcow2_img"
     fi
     if command -v zstd >/dev/null; then
         echo "==> Compressing $raw_img -> $raw_zst..."
