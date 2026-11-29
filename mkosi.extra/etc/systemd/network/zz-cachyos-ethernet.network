@@ -1,6 +1,5 @@
 # Fallback DHCP networking for non-cloud-init and container boots.
-# When cloud-init renders network config (10-cloud-init-*.network), it sorts
-# before this file and takes precedence.
+# Sort after cloud-init and Proxmox's interface-specific files (e.g. eth0.network).
 [Match]
 Name=en* eth*
 
