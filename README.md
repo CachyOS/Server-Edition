@@ -11,8 +11,8 @@ Declarative `mkosi`-based build pipeline for CachyOS Server Edition cloud VM ima
 | `cachyos-server-<tier>-rootfs.tar.zst` | Clean container rootfs tarball (no kernel) | Proxmox LXC, Incus/LXC, chroot/container bases |
 
 ### Architecture Tiers
-* **`x86_64_v3`** *(recommended default)* — AVX2/BMI2 optimized CachyOS repos; works on virtually all modern cloud vCPUs (EPYC/Xeon).
-* **`x86_64`** — Generic baseline fallback for older hypervisors.
+* **`x86_64`** — Generic baseline; recommended default for shared-vCPU cloud fleets where older/masked vCPU models may lack AVX2.
+* **`x86_64_v3`** — AVX2/BMI2 optimized CachyOS repos; recommended for modern cloud/KVM/Proxmox VMs.
 * **`x86_64_v4`** — AVX-512 optimized for bare-metal / dedicated hosts.
 * **`znver4`** — AMD Zen 4 optimized (`cachyos-znver4` repos) for EPYC Genoa/Bergamo/Siena and Ryzen 7000/9000 servers.
 
@@ -61,4 +61,16 @@ qemu-system-x86_64 -enable-kvm -cpu host -m 2048 -smp 2 \
   -drive file=seed.iso,format=raw,if=virtio \
   -netdev user,id=net0,hostfwd=tcp::2222-:22 -device virtio-net-pci,netdev=net0 \
   -nographic
+```
+
+## Signing & Publishing a Release
+
+Trigger the **Build CachyOS Server Images** workflow with `publish: true` to create a draft GitHub Release containing all artifacts and a combined `SHA256SUMS`, then sign locally with the offline CachyOS release key:
+
+```bash
+TAG="2026.11.29"
+gh release download "$TAG" -R CachyOS/Server-Edition -p SHA256SUMS
+gpg --detach-sign SHA256SUMS
+gh release upload "$TAG" -R CachyOS/Server-Edition SHA256SUMS.sig
+gh release edit "$TAG" -R CachyOS/Server-Edition --draft=false
 ```

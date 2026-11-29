@@ -152,8 +152,9 @@ sudo test -s /etc/pacman.d/gnupg/trustdb.gpg
 glibc_arch="$(pacman -Qi glibc | awk '/^Architecture/{print $3}')"
 [[ "$glibc_arch" == "$EXPECTED_ARCH" ]] || { echo "glibc arch=$glibc_arch != $EXPECTED_ARCH"; exit 1; }
 
-# 7. cachyos-server-settings active (BBR + fq)
-[[ "$(sysctl -n net.ipv4.tcp_congestion_control)" == "bbr" ]]
+# 7. cachyos-server-settings active (BBR/BBRv3 + fq)
+cc="$(sysctl -n net.ipv4.tcp_congestion_control)"
+[[ "$cc" == "bbr" || "$cc" == "bbr3" ]]
 [[ "$(sysctl -n net.core.default_qdisc)" == "fq" ]]
 
 # 8. GRUB boots mkinitcpio kernel/initramfs directly and mkinitcpio -P succeeds

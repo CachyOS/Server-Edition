@@ -7,6 +7,19 @@ on:
         description: "Comma-separated tiers (x86_64,x86_64_v3,x86_64_v4,znver4)"
         default: "x86_64,x86_64_v3,x86_64_v4,znver4"
         required: false
+      publish:
+        description: "Create a draft GitHub Release with all images and combined SHA256SUMS"
+        type: boolean
+        default: false
+        required: false
+      release_tag:
+        description: "Optional release tag (defaults to YYYY.MM.DD)"
+        type: string
+        default: ""
+        required: false
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -83,3 +96,37 @@ jobs:
             dist/*-rootfs.tar.zst
             dist/SHA256SUMS
           retention-days: 14
+
+  release:
+    needs: build
+    if: ${{ inputs.publish == true && github.repository == 'CachyOS/Server-Edition' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: cachyos-server-*
+          path: release-artifacts
+
+      - name: Combine artifacts and SHA256SUMS
+        run: |
+          mkdir -p release-files
+          find release-artifacts -type f \( -name '*.qcow2' -o -name '*.raw.zst' -o -name '*.tar.zst' \) -exec mv -t release-files {} +
+          (
+            cd release-files
+            sha256sum *.qcow2 *.raw.zst *.tar.zst | sort -k2 > SHA256SUMS
+          )
+          ls -lh release-files
+
+      - name: Create draft GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+        run: |
+          TAG="${INPUT_TAG:-$(date -u +%Y.%m.%d)}"
+          gh release create "$TAG" release-files/* \
+            --draft \
+            --title "CachyOS Server Edition ${TAG}" \
+            --notes "Automated CachyOS Server Edition cloud images (Hybrid BIOS + UEFI GRUB) and container rootfs tarballs. Verify downloads with \`sha256sum -c SHA256SUMS\` and \`gpg --verify SHA256SUMS.sig SHA256SUMS\`."
