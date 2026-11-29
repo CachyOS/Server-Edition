@@ -8,7 +8,7 @@ on:
         default: "x86_64,x86_64_v3,x86_64_v4,znver4"
         required: false
       publish:
-        description: "Create a draft GitHub Release with all images and combined SHA256SUMS"
+        description: "Create a draft GitHub Release and upload images directly"
         type: boolean
         default: false
         required: false
@@ -16,6 +16,11 @@ on:
         description: "Optional release tag (defaults to YYYY.MM.DD)"
         type: string
         default: ""
+        required: false
+      upload_artifacts:
+        description: "Upload build artifacts to GitHub Actions storage"
+        type: boolean
+        default: false
         required: false
 
 permissions:
@@ -28,8 +33,11 @@ concurrency:
 jobs:
   setup:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     outputs:
       tiers: ${{ steps.parse.outputs.tiers }}
+      release_tag: ${{ steps.draft.outputs.release_tag }}
     steps:
       - name: Parse requested architecture tiers
         id: parse
@@ -47,9 +55,37 @@ jobs:
               f.write(f"tiers={json.dumps(tiers)}\n")
           '
 
+      - name: Prepare draft GitHub Release
+        id: draft
+        if: ${{ inputs.publish == true && github.repository == 'CachyOS/Server-Edition' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+        run: |
+          TAG="${INPUT_TAG:-$(date -u +%Y.%m.%d)}"
+          existing="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases" | jq -rs --arg tag "$TAG" 'add[] | select(.tag_name == $tag) | "\(.id) \(.draft)"' | head -n 1)"
+          if [[ -n "$existing" ]]; then
+            is_draft="${existing#* }"
+            if [[ "$is_draft" != "true" ]]; then
+              echo "Release ${TAG} already exists and is published; specify a new release_tag." >&2
+              exit 1
+            fi
+            echo "Reusing existing draft release ${TAG}"
+          else
+            gh release create "$TAG" \
+              -R "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --draft \
+              --title "CachyOS Server Edition ${TAG}" \
+              --notes "Automated CachyOS Server Edition cloud images (Hybrid BIOS + UEFI GRUB) and container rootfs tarballs. Verify downloads with \`sha256sum -c SHA256SUMS\` and \`gpg --verify SHA256SUMS.sig SHA256SUMS\`."
+          fi
+          echo "release_tag=${TAG}" >> "$GITHUB_OUTPUT"
+
   build:
     needs: setup
     runs-on: ${{ github.repository == 'CachyOS/Server-Edition' && github.event_name != 'pull_request' && vars.CI_RUNNER || 'ubuntu-latest' }}
+    permissions:
+      contents: write
     container:
       image: archlinux:latest
       options: --privileged
@@ -73,7 +109,7 @@ jobs:
           pacman -U --noconfirm "https://us.cachyos.org/repo/x86_64/cachyos/${keyring_pkg}"
           pacman-key --populate cachyos
           sed -i '/^\[core\]/i [cachyos]\nServer = https://us.cachyos.org/repo/$arch/$repo\nServer = https://mirror.init7.net/cachyos/repo/$arch/$repo\n' /etc/pacman.conf
-          pacman -Syu --noconfirm cachyos/pacman mkosi grub qemu-img qemu-system-x86 edk2-ovmf cdrtools openssh python zstd dosfstools mtools e2fsprogs cpio systemd-ukify
+          pacman -Syu --noconfirm cachyos/pacman mkosi grub qemu-img qemu-system-x86 edk2-ovmf cdrtools openssh python zstd dosfstools mtools e2fsprogs cpio systemd-ukify github-cli
 
       - name: Build cloud image and rootfs (${{ matrix.tier }})
         run: |
@@ -86,7 +122,24 @@ jobs:
           IMAGE_ID="${IMAGE_ID//_/-}"
           ./tests/smoke-test.sh "dist/${IMAGE_ID}.qcow2" "${{ matrix.tier }}"
 
+      - name: Upload images to draft GitHub Release
+        if: ${{ inputs.publish == true && github.repository == 'CachyOS/Server-Edition' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.setup.outputs.release_tag }}
+          TIER: ${{ matrix.tier }}
+        run: |
+          cp dist/SHA256SUMS "dist/SHA256SUMS-${TIER}"
+          gh release upload "$RELEASE_TAG" \
+            -R "$GITHUB_REPOSITORY" \
+            dist/*.qcow2 \
+            dist/*.raw.zst \
+            dist/*-rootfs.tar.zst \
+            "dist/SHA256SUMS-${TIER}" \
+            --clobber
+
       - name: Upload artifacts
+        if: ${{ inputs.upload_artifacts == true }}
         uses: actions/upload-artifact@v4
         with:
           name: cachyos-server-${{ matrix.tier }}
@@ -95,38 +148,24 @@ jobs:
             dist/*.raw.zst
             dist/*-rootfs.tar.zst
             dist/SHA256SUMS
-          retention-days: 14
+          retention-days: 3
 
   release:
-    needs: build
+    needs: [setup, build]
     if: ${{ inputs.publish == true && github.repository == 'CachyOS/Server-Edition' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - name: Download all build artifacts
-        uses: actions/download-artifact@v4
-        with:
-          pattern: cachyos-server-*
-          path: release-artifacts
-
-      - name: Combine artifacts and SHA256SUMS
-        run: |
-          mkdir -p release-files
-          find release-artifacts -type f \( -name '*.qcow2' -o -name '*.raw.zst' -o -name '*.tar.zst' \) -exec mv -t release-files {} +
-          (
-            cd release-files
-            sha256sum *.qcow2 *.raw.zst *.tar.zst | sort -k2 > SHA256SUMS
-          )
-          ls -lh release-files
-
-      - name: Create draft GitHub Release
+      - name: Combine SHA256SUMS on draft release
         env:
           GH_TOKEN: ${{ github.token }}
-          INPUT_TAG: ${{ inputs.release_tag }}
+          RELEASE_TAG: ${{ needs.setup.outputs.release_tag }}
         run: |
-          TAG="${INPUT_TAG:-$(date -u +%Y.%m.%d)}"
-          gh release create "$TAG" release-files/* \
-            --draft \
-            --title "CachyOS Server Edition ${TAG}" \
-            --notes "Automated CachyOS Server Edition cloud images (Hybrid BIOS + UEFI GRUB) and container rootfs tarballs. Verify downloads with \`sha256sum -c SHA256SUMS\` and \`gpg --verify SHA256SUMS.sig SHA256SUMS\`."
+          mkdir -p checksums
+          gh release download "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" -p 'SHA256SUMS-*' -D checksums
+          cat checksums/SHA256SUMS-* | sort -k2 > checksums/SHA256SUMS
+          gh release upload "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" checksums/SHA256SUMS --clobber
+          for f in checksums/SHA256SUMS-*; do
+            gh release delete-asset "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" "$(basename "$f")" -y
+          done
