@@ -21,7 +21,16 @@ cat > /etc/sudoers.d/10-wheel <<'EOF'
 EOF
 chmod 440 /etc/sudoers.d/10-wheel
 
-# 4. Golden image hygiene — mkosi resets /etc/machine-id itself, so do not
+# 4. Ensure overlay directories keep standard 0755 permissions
+chmod 0755 /etc
+for dir in /etc/mkinitcpio.conf.d /etc/cloud /etc/cloud/cloud.cfg.d /etc/pacman.d /etc/systemd /etc/systemd/network; do
+    [ -d "$dir" ] && chmod 0755 "$dir"
+done
+
+# 5. Default to multi-user.target on headless servers
+systemctl set-default multi-user.target
+
+# 6. Golden image hygiene — mkosi resets /etc/machine-id itself, so do not
 #    truncate it here (an empty /etc/machine-id breaks ConditionFirstBoot=yes).
 rm -f /etc/ssh/ssh_host_*
 rm -f /var/lib/systemd/random-seed

@@ -166,6 +166,7 @@ jobs:
           gh release download "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" -p 'SHA256SUMS-*' -D checksums
           cat checksums/SHA256SUMS-* | sort -k2 > checksums/SHA256SUMS
           gh release upload "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" checksums/SHA256SUMS --clobber
+          gh release delete-asset "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" SHA256SUMS.sig -y 2>/dev/null || true
           for f in checksums/SHA256SUMS-*; do
             gh release delete-asset "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" "$(basename "$f")" -y
           done

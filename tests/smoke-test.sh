@@ -143,10 +143,12 @@ if [[ "$failed" -ne 0 ]]; then
     exit 1
 fi
 
-# 5. Root locked, machine-id populated, pacman keyring initialized
+# 5. Root locked, machine-id populated, pacman keyring initialized, /etc mode & target
 sudo passwd -S root | grep -q '^root L '
 [[ -s /etc/machine-id ]]
 sudo test -s /etc/pacman.d/gnupg/trustdb.gpg
+[[ "$(stat -c %a /etc)" == "755" ]] || { echo "Expected /etc mode 755, got $(stat -c %a /etc)"; exit 1; }
+[[ "$(systemctl get-default)" == "multi-user.target" ]] || { echo "Expected multi-user.target, got $(systemctl get-default)"; exit 1; }
 
 # 6. Expected package architecture tier
 glibc_arch="$(pacman -Qi glibc | awk '/^Architecture/{print $3}')"

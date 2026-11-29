@@ -59,6 +59,9 @@ command -v mkosi >/dev/null || { echo "Error: mkosi is required (pacman -S mkosi
 
 cd "$SCRIPT_DIR"
 
+# Normalize overlay tree permissions so CI umask 0002 does not make /etc group-writable
+chmod -R go-w mkosi.skeleton mkosi.extra mkosi.profiles/*/mkosi.extra
+
 GNUPG_STAGE=""
 cleanup() {
     [[ -n "$GNUPG_STAGE" && -d "$GNUPG_STAGE" ]] && rm -rf "$GNUPG_STAGE"
