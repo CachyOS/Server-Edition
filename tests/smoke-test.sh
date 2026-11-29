@@ -156,7 +156,8 @@ glibc_arch="$(pacman -Qi glibc | awk '/^Architecture/{print $3}')"
 [[ "$(sysctl -n net.ipv4.tcp_congestion_control)" == "bbr" ]]
 [[ "$(sysctl -n net.core.default_qdisc)" == "fq" ]]
 
-# 8. mkinitcpio -P succeeds against mounted /boot
+# 8. GRUB boots mkinitcpio kernel/initramfs directly and mkinitcpio -P succeeds
+sudo grep -q '/vmlinuz-linux-cachyos-server' /boot/grub/grub.cfg
 sudo mkinitcpio -P >/dev/null
 REMOTE
 

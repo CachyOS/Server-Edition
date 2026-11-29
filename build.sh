@@ -99,6 +99,43 @@ build_cloud() {
 
     [[ -f "$raw_img" ]] || { echo "Error: expected raw image not found: $raw_img" >&2; exit 1; }
 
+    # Strip mkosi's duplicate initrd/vmlinuz from the ESP and point both UEFI
+    # and BIOS GRUB directly at mkinitcpio's kernel + initramfs so `pacman -Syu`
+    # kernel upgrades work automatically and the final image shrinks by ~200 MiB.
+    if command -v mcopy >/dev/null && command -v sfdisk >/dev/null; then
+        local esp_offset
+        esp_offset="$(sfdisk -J "$raw_img" | python3 -c '
+import json, sys
+for p in json.load(sys.stdin)["partitiontable"]["partitions"]:
+    if p.get("type", "").upper() == "C12A7328-F81F-11D2-BA4B-00A0C93EC93B":
+        print(p["start"] * 512)
+        break
+')"
+        if [[ -n "$esp_offset" ]]; then
+            echo "==> Cleaning duplicate mkosi initrd from ESP and writing mkinitcpio grub.cfg..."
+            mdeltree -i "${raw_img}@@${esp_offset}" "::/${IMAGE_ID}" 2>/dev/null || true
+            mdeltree -i "${raw_img}@@${esp_offset}" "::/loader" 2>/dev/null || true
+            cat <<'EOF' | mcopy -o -i "${raw_img}@@${esp_offset}" - ::/grub/grub.cfg
+set timeout=1
+if [ "${grub_platform}" == "efi" -o "${grub_platform}" == "pc" ]; then
+menuentry "CachyOS Server (linux-cachyos-server)" {
+    linux /vmlinuz-linux-cachyos-server root=LABEL=root console=tty0 console=ttyS0,115200n8 rw quiet
+    initrd /initramfs-linux-cachyos-server.img
+}
+fi
+EOF
+            # Zero freed FAT clusters on the ESP so qcow2/zstd compress them away
+            local free_bytes
+            free_bytes="$(mdir -i "${raw_img}@@${esp_offset}" :: | awk '/bytes free/{sub(/bytes free.*/,""); gsub(/[^0-9]/,""); print}')"
+            if [[ -n "$free_bytes" && "$free_bytes" -gt 1048576 ]]; then
+                local zero_mb=$(( (free_bytes - 1048576) / 1048576 ))
+                dd if=/dev/zero bs=1M count="$zero_mb" status=none \
+                    | mcopy -o -i "${raw_img}@@${esp_offset}" - ::/.zero.tmp 2>/dev/null || true
+                mdel -i "${raw_img}@@${esp_offset}" ::/.zero.tmp 2>/dev/null || true
+            fi
+        fi
+    fi
+
     if command -v qemu-img >/dev/null; then
         echo "==> Converting $raw_img -> $qcow2_img (zlib-compressed qcow2)..."
         qemu-img convert -f raw -O qcow2 -c "$raw_img" "$qcow2_img"
