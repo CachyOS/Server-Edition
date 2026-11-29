@@ -145,9 +145,17 @@ sudo pacman -S mkosi grub qemu-img qemu-system-x86 edk2-ovmf cdrtools openssh py
 Build artifacts into `dist/`:
 
 ```bash
-# Syntax: ./build.sh [cloud|rootfs|all] [x86_64|x86_64_v3|x86_64_v4|znver4] [--local-pkg-dir PATH]
+# Syntax: ./build.sh [cloud|rootfs|cloud-rootfs|all] [x86_64|x86_64_v3|x86_64_v4|znver4] [--local-pkg-dir PATH]
 ./build.sh all x86_64_v3
 ```
+
+To build a rootfs for a custom image that uses cloud-init, select the opt-in variant:
+
+```bash
+./build.sh cloud-rootfs x86_64_v3
+```
+
+This creates `dist/cachyos-server-x86-64-v3-cloud-rootfs.tar.zst`. Supply metadata such as a NoCloud seed when you launch the image. The variant includes cloud-init with disk resizing disabled. Use the standard `rootfs` build for the Proxmox LXC example above.
 
 Run the automated UEFI + Legacy BIOS QEMU smoke test suite:
 
