@@ -27,10 +27,7 @@ for dir in /etc/mkinitcpio.conf.d /etc/cloud /etc/cloud/cloud.cfg.d /etc/pacman.
     [ -d "$dir" ] && chmod 0755 "$dir"
 done
 
-# 5. Default to multi-user.target on headless servers
-systemctl set-default multi-user.target
-
-# 6. Golden image hygiene — mkosi resets /etc/machine-id itself, so do not
+# 5. Golden image hygiene — mkosi resets /etc/machine-id itself, so do not
 #    truncate it here (an empty /etc/machine-id breaks ConditionFirstBoot=yes).
 rm -f /etc/ssh/ssh_host_*
 rm -f /var/lib/systemd/random-seed

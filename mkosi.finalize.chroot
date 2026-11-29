@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Runs after mkosi applies presets (systemctl preset-all --preset-mode=full
+# removes /etc/systemd/system/default.target if set earlier in postinst).
+systemctl set-default multi-user.target
