@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Runs after mkosi installs GRUB and before systemd-repart builds the disk image.
+# Drop mkosi's duplicate initrd/vmlinuz copies and point both UEFI and BIOS GRUB
+# directly at mkinitcpio's /vmlinuz-linux-cachyos-server and
+# /initramfs-linux-cachyos-server.img so `pacman -Syu` kernel upgrades take
+# effect automatically and the image stays lean.
+
+rm -rf "$BUILDROOT"/boot/cachyos-server-* "$BUILDROOT"/efi/cachyos-server-*
+rm -f  "$BUILDROOT"/boot/loader/entries/* "$BUILDROOT"/efi/loader/entries/*
+
+GRUB_CFG='set timeout=1
+if [ "${grub_platform}" == "efi" -o "${grub_platform}" == "pc" ]; then
+menuentry "CachyOS Server (linux-cachyos-server)" {
+    linux /vmlinuz-linux-cachyos-server root=LABEL=root console=tty0 console=ttyS0,115200n8 rw quiet
+    initrd /initramfs-linux-cachyos-server.img
+}
+fi
+'
+
+mkdir -p "$BUILDROOT/boot/grub"
+printf '%s' "$GRUB_CFG" > "$BUILDROOT/boot/grub/grub.cfg"
+if [[ -d "$BUILDROOT/efi/grub" ]]; then
+    printf '%s' "$GRUB_CFG" > "$BUILDROOT/efi/grub/grub.cfg"
+fi

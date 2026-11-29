@@ -64,7 +64,7 @@ jobs:
 
       - name: Build cloud image and rootfs (${{ matrix.tier }})
         run: |
-          chmod +x build.sh mkosi.postinst.chroot tests/smoke-test.sh
+          chmod +x build.sh mkosi.postinst.chroot mkosi.profiles/cloud/mkosi.finalize tests/smoke-test.sh
           ./build.sh all "${{ matrix.tier }}"
 
       - name: Smoke test cloud image (UEFI + BIOS)

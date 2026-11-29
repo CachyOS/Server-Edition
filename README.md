@@ -18,7 +18,7 @@ Declarative `mkosi`-based build pipeline for CachyOS Server Edition cloud VM ima
 
 ## Cloud Image Defaults
 * **Kernel & Boot:** `linux-cachyos-server` with **hybrid BIOS + UEFI GRUB** (`bios-boot` + ESP partitions), booting out-of-the-box on both legacy BIOS (Hetzner, DigitalOcean, SeaBIOS) and UEFI (OVMF, AWS Nitro, modern bare metal) hosts.
-* **Settings:** `cachyos-settings` (will switch to `cachyos-server-settings` once published in the CachyOS repositories).
+* **Settings:** `cachyos-server-settings` (BBR + `fq`, THP tuning, server I/O schedulers, journald/coredump/timesyncd defaults, opt-in SSH/nftables templates).
 * **Networking:** `systemd-networkd` + `systemd-resolved` (managed by `cloud-init`, with non-blocking DHCP fallback in `20-ethernet.network`).
 * **Access:** Default user `cachyos` (`wheel` + passwordless `sudo`), locked root (`RootPassword=hashed:!`), and SSH password auth disabled (`cloud-init` injects SSH keys from hoster metadata).
 * **Auto-resize:** `growpart` + `resizefs` expand `/` automatically on first boot.

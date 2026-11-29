@@ -152,7 +152,11 @@ sudo test -s /etc/pacman.d/gnupg/trustdb.gpg
 glibc_arch="$(pacman -Qi glibc | awk '/^Architecture/{print $3}')"
 [[ "$glibc_arch" == "$EXPECTED_ARCH" ]] || { echo "glibc arch=$glibc_arch != $EXPECTED_ARCH"; exit 1; }
 
-# 7. mkinitcpio -P succeeds against mounted /boot
+# 7. cachyos-server-settings active (BBR + fq)
+[[ "$(sysctl -n net.ipv4.tcp_congestion_control)" == "bbr" ]]
+[[ "$(sysctl -n net.core.default_qdisc)" == "fq" ]]
+
+# 8. mkinitcpio -P succeeds against mounted /boot
 sudo mkinitcpio -P >/dev/null
 REMOTE
 
