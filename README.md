@@ -69,6 +69,10 @@ qm template 9000
 
 *(For Legacy BIOS VMs, omit `--bios ovmf` and `--efidisk0` — the image boots in SeaBIOS mode automatically.)*
 
+Provide an SSH public key. Setting `cipassword` sets the guest account password and leaves SSH password authentication disabled.
+
+Proxmox upgrades packages during first boot by default. If the VM cannot reach package mirrors during provisioning, set `--ciupgrade 0` on the template and update the guest once it has mirror access. Proxmox's generated `user` field can cause cloud-init to return exit code 2 for a deprecation warning. Check `cloud-init status --long` for the details.
+
 ### Proxmox VE (LXC Container)
 
 ```bash
@@ -81,6 +85,8 @@ pct create 9100 local:vztmpl/cachyos-server-x86-64-v3-rootfs.tar.zst \
   --net0 name=eth0,bridge=vmbr0,ip=dhcp --ssh-public-keys ~/.ssh/id_ed25519.pub
 pct start 9100
 ```
+
+Use storage that supports mountable container root directories for `--rootfs`. The example enables nesting for the systemd version shipped in the image.
 
 ### Hetzner Cloud (`hcloud-upload-image`)
 
