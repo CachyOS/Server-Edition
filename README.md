@@ -44,7 +44,7 @@ sha256sum --ignore-missing -c SHA256SUMS
 
 * **Kernel & Boot:** `linux-cachyos-server` with **hybrid BIOS + UEFI GRUB** (`1 MiB` BIOS boot + `512 MiB` FAT32 `/boot` ESP + `ext4` root), booting out-of-the-box on both Legacy BIOS (Hetzner, DigitalOcean, SeaBIOS) and UEFI (OVMF, AWS Nitro, modern bare metal) hosts. Minimal `mkinitcpio` initramfs (no `kms` hook, virtio/NVMe/SCSI/Hyper-V/Xen storage modules built in).
 * **Server Tuning:** [`cachyos-server-settings`](https://github.com/CachyOS/cachyos-server-settings) (`bbr3` + `fq`, 32 MiB TCP autotuning, `nf_conntrack` modprobe hook, THP `defer+madvise` + shrinker with LXC-safe `w-!` tmpfiles, server I/O schedulers, persistent capped `journald`, `Storage=none` coredumps, `timesyncd` NTP pools, `multi-user.target` default). Opt-in SSH and `nftables` hardening templates live in `/usr/share/cachyos-server-settings/`.
-* **Networking:** `systemd-networkd` + `systemd-resolved`, managed by `cloud-init` with a non-blocking DHCP fallback (`20-ethernet.network`) so extra unconfigured NICs do not stall boot.
+* **Networking:** `systemd-networkd` + `systemd-resolved`, managed by `cloud-init` with a non-blocking DHCP fallback (`zz-cachyos-ethernet.network`) so extra unconfigured NICs do not stall boot.
 * **Access & Security:** Default user `cachyos` (`wheel` + passwordless `sudo`), locked root account (`RootPassword=hashed:!`), and SSH password authentication disabled (`cloud-init` injects SSH keys from hoster metadata).
 * **Auto-Resize:** `growpart` + `resize_rootfs` expand `/` automatically to fill the provisioned disk on first boot.
 * **Guest Integration:** `qemu-guest-agent` enabled; serial console (`ttyS0,115200n8`) + `tty0` configured.
