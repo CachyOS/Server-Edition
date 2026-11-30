@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+
+build() {
+    # Include these when available. udev loads them when the device is present.
+    add_module 'xen-blkfront?'
+    add_module 'hv_storvsc?'
+}
+
+help() {
+    echo 'Include optional Xen and Hyper-V storage drivers.'
+}
