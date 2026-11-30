@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Strip mkosi's "--arch x86_64" so CachyOS pacman uses the multi-arch
-# Architecture list from pacman.conf (x86_64 x86_64_v3 x86_64_v4).
+# Strip mkosi's "--arch x86_64" so CachyOS pacman uses Architecture = auto
+# from pacman.conf instead of restricting installs to x86_64 only.
 args=()
 while [[ $# -gt 0 ]]; do
     case "$1" in
