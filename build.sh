@@ -3,7 +3,7 @@ set -euo pipefail
 
 # CachyOS Server Edition image & rootfs builder
 # Usage:
-#   ./build.sh [cloud|rootfs|all] [x86_64|x86_64_v3|x86_64_v4|znver4] [--local-pkg-dir PATH]
+#   ./build.sh [cloud|rootfs|cloud-rootfs|all] [x86_64|x86_64_v3|x86_64_v4|znver4] [--local-pkg-dir PATH]
 #
 # Examples:
 #   ./build.sh cloud x86_64_v3
@@ -46,8 +46,8 @@ TARGET="${POSITIONAL[0]:-all}"
 ARCH_TIER="${POSITIONAL[1]:-x86_64_v3}"
 
 case "$TARGET" in
-    cloud|rootfs|all) ;;
-    *) echo "Invalid target '$TARGET' (expected: cloud, rootfs, all)" >&2; exit 1 ;;
+    cloud|rootfs|cloud-rootfs|all) ;;
+    *) echo "Invalid target '$TARGET' (expected: cloud, rootfs, cloud-rootfs, all)" >&2; exit 1 ;;
 esac
 
 case "$ARCH_TIER" in
@@ -150,27 +150,33 @@ EOF
 }
 
 build_rootfs() {
-    local work_out="$SCRIPT_DIR/mkosi.output/${ARCH_TIER}-rootfs"
+    local variant="$1"
+    local profiles="rootfs"
+    if [[ "$variant" == cloud-rootfs ]]; then
+        profiles+=",cloud-rootfs"
+    fi
+
+    local work_out="$SCRIPT_DIR/mkosi.output/${ARCH_TIER}-${variant}"
     mkdir -p "$work_out"
 
-    echo "==> Building container rootfs tarball ($ARCH_TIER)..."
+    echo "==> Building $variant tarball ($ARCH_TIER)..."
     mkosi --force \
-        --profile="rootfs,${ARCH_TIER}" \
+        --profile="${profiles},${ARCH_TIER}" \
         --output-directory="$work_out" \
         "${MKOSI_EXTRA_ARGS[@]}" \
         build
 
     local tar_img="$work_out/${IMAGE_ID}.tar.zst"
     [[ -f "$tar_img" ]] || { echo "Error: expected rootfs tarball not found: $tar_img" >&2; exit 1; }
-    cp -f "$tar_img" "$DIST_DIR/${IMAGE_ID}-rootfs.tar.zst"
+    cp -f "$tar_img" "$DIST_DIR/${IMAGE_ID}-${variant}.tar.zst"
 }
 
 case "$TARGET" in
     cloud)  build_cloud ;;
-    rootfs) build_rootfs ;;
+    rootfs|cloud-rootfs) build_rootfs "$TARGET" ;;
     all)
         build_cloud
-        build_rootfs
+        build_rootfs rootfs
         ;;
 esac
 
